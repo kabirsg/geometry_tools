@@ -36,7 +36,7 @@ def make_spectro(proj_dir, step, rad):
     cent.point_data['spectro_pt']=cent_selected.point_data['SelectedPoints']
     new_cl=pv.PolyData()
     new_cl.points = cent.points[cent.point_data['spectro_pt']==1]
-    new_cl.point_data['radius']=cent.point_data['MaximumInscribedSphereRadius'][cent.point_arrays['spectro_pt']==1]*3/4
+    new_cl.point_data['radius']=cent.point_data['MaximumInscribedSphereRadius'][cent.point_data['spectro_pt']==1]*3/4
 
     newer_cl=pv.PolyData()
     newer_cl.points = new_cl.points[::int(step)].copy()

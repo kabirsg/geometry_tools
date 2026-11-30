@@ -1,10 +1,9 @@
-""" Analysis of existing volume meshes.
+"""
+Analysis of existing volume meshes.
 
 `VolumeMesh` loads a volume mesh, splits it into pieces by `CellEntityIds` (wall and caps), and
 takes the wall as its surface, so the `geometry_tools.surface.Surfer` methods can be used on it.
 `VolumeMesh.create_sac_mask` marks aneurysm sac regions in the mesh.
-
-This module uses the old PyVista `cell_arrays` / `point_arrays` names and needs an older PyVista.
 """
 import pyvista as pv 
 import numpy as np
@@ -39,8 +38,8 @@ class VolumeMesh(Surfer):
         self.outlet_points = outlet_points
         self.aneurysm_points = aneurysm_points
         
-        if 'CellEntityIds' in self.mesh.cell_arrays.keys():
-            entity_ids = np.unique(self.mesh.cell_arrays['CellEntityIds'])
+        if 'CellEntityIds' in self.mesh.cell_data.keys():
+            entity_ids = np.unique(self.mesh.cell_data['CellEntityIds'])
             pieces = [self.mesh.extract_cells(self.mesh['CellEntityIds']==v) for v in entity_ids]
 
             self.pieces = dict(zip(entity_ids, pieces))
@@ -69,14 +68,14 @@ class VolumeMesh(Surfer):
             sac = self.sacs[sac_id].fill_holes(hole_size)
             sac = sac.compute_normals(auto_orient_normals=True)
             sac_inflate = sac.copy()
-            sac_inflate.points = sac.points + 0.1*sac.point_arrays['Normals']
+            sac_inflate.points = sac.points + 0.1*sac.point_data['Normals']
         
             mask_arr_name = 'sac_mask_{}'.format(sac_id)
             self.mesh = self.mesh.select_enclosed_points(sac_inflate, check_surface=False)
-            self.mesh.point_arrays[mask_arr_name] = self.mesh.point_arrays['SelectedPoints'].copy().astype(bool)
+            self.mesh.point_data[mask_arr_name] = self.mesh.point_data['SelectedPoints'].copy().astype(bool)
             self.mesh, _ = cc.smooth_mesh_data_local(self.mesh, array=mask_arr_name)
 
-            self.surf.point_arrays[mask_arr_name] = np.zeros(self.surf.n_points, dtype=bool)
-            self.surf.point_arrays[mask_arr_name][self.surf.point_arrays['GroupIds'] == sac_id] = True
+            self.surf.point_data[mask_arr_name] = np.zeros(self.surf.n_points, dtype=bool)
+            self.surf.point_data[mask_arr_name][self.surf.point_data['GroupIds'] == sac_id] = True
 
         return self
