@@ -70,7 +70,7 @@ def centerlines(surf, seed_selector='pickpoint', resampling=1,
     surf_perturb = surf.copy()
     perturbed_vec = np.einsum(
         'ij,i->ij', 
-        surf_perturb.point_arrays['Normals'], 
+        surf_perturb.point_data['Normals'], 
         np.random.normal(0, 0.005, surf_perturb.n_points)
         )
     surf_perturb.points = surf_perturb.points + perturbed_vec
@@ -186,10 +186,10 @@ def centerline_branch_clipper_checker(surf, centerlines):
     endpoint if it's nearby. This double checks and fixes 
     the masking if present.
     """
-    groups = np.unique(surf.point_arrays['GroupIds'])
+    groups = np.unique(surf.point_data['GroupIds'])
 
     # Break surf into components based on GroupIds
-    surf_section_idx = [np.where(surf.point_arrays['GroupIds'] == g)[0] for g in groups]
+    surf_section_idx = [np.where(surf.point_data['GroupIds'] == g)[0] for g in groups]
     line_section_idx = [np.where(centerlines.cell_data['GroupIds'] == g)[0] for g in groups]
     
     surf_sections = [surf.extract_points(i) for i in surf_section_idx]
@@ -202,12 +202,12 @@ def centerline_branch_clipper_checker(surf, centerlines):
     central_sections = [x for b, x in zip(line_end_bool, surf_sections) if b == False]
     central_lines = [x for b, x in zip(line_end_bool, line_sections) if b == False]
 
-    central_group_id = np.median([x.point_arrays['GroupIds'][0] for x in central_sections]).astype(int)
+    central_group_id = np.median([x.point_data['GroupIds'][0] for x in central_sections]).astype(int)
 
     # Iterate through components, break into disconnected regions
     for s, l in zip(end_sections, end_lines):
         s = s.connectivity()
-        s.point_arrays['vtkOGIds'] = s.point_arrays['vtkOriginalPointIds'].copy()
+        s.point_data['vtkOGIds'] = s.point_data['vtkOriginalPointIds'].copy()
 
         component_ids = np.unique(s.cell_data['RegionId'])
         if len(component_ids) > 1:
@@ -223,13 +223,13 @@ def centerline_branch_clipper_checker(surf, centerlines):
 
             # Find out what they will join to 
             for r in remaining_comps:
-                surf.point_arrays['GroupIds'][comps[r].point_arrays['vtkOGIds']] = central_group_id
+                surf.point_data['GroupIds'][comps[r].point_data['vtkOGIds']] = central_group_id
 
     # Unfinished -- iter through central sections
     # If they contain subcomps, assign to end that connects
 
-    surf.point_arrays['EndCells'] = np.zeros(surf.n_points)
-    surf.point_arrays['EndCells'][surf.point_arrays['GroupIds'] != 2] = 1
+    surf.point_data['EndCells'] = np.zeros(surf.n_points)
+    surf.point_data['EndCells'][surf.point_data['GroupIds'] != 2] = 1
     return surf, centerlines
 
 def get_centerline_endpoints(centerlines):
@@ -265,8 +265,8 @@ def get_centerline_endpoints_clip(centerlines):
     normals = [] #np.zeros((2*len(clines), 3))
 
     for idx in range(len(clines)):
-        clines[idx].point_arrays['EndPoints'] = np.round(clines[idx].point_arrays['EndCells']).astype(int)
-        cut_mask = np.abs(np.diff(clines[idx].point_arrays['EndPoints']))
+        clines[idx].point_data['EndPoints'] = np.round(clines[idx].point_data['EndCells']).astype(int)
+        cut_mask = np.abs(np.diff(clines[idx].point_data['EndPoints']))
         cut_index = np.where(cut_mask)[0]
         # Get the point before/after
         cut_start_index = [cut_index[0], cut_index[0]-5]
@@ -412,10 +412,10 @@ def get_bifurcation_vectors(centerlines, ref_systems):
     bifvec.ReferenceSystems = ref_systems
     bifvec.Execute()
     bif_vectors = pv.wrap(bifvec.BifurcationVectors)
-    bif_group_ids = np.unique(bif_vectors.point_arrays['BifurcationGroupIds'])
+    bif_group_ids = np.unique(bif_vectors.point_data['BifurcationGroupIds'])
     bif_groups = []
     for bb in bif_group_ids:
-        bif_ind = np.where(bif_vectors.point_arrays['BifurcationGroupIds']==bb)
+        bif_ind = np.where(bif_vectors.point_data['BifurcationGroupIds']==bb)
         bif_groups.append(bif_vectors.extract_points(bif_ind))
 
     return pv.MultiBlock(bif_groups)
@@ -443,13 +443,13 @@ def surface_centerline_projection(surf, centerlines, pass_arrays=None):
     c2 = centerlines.ctp()
     if pass_arrays is not None:
         pass_arrays.append('MaximumInscribedSphereRadius')
-        arrs = [c2.point_arrays[x] for x in pass_arrays]
+        arrs = [c2.point_data[x] for x in pass_arrays]
         pts = c2.points 
         cells = c2.lines 
         c2 = pv.PolyData(pts, lines=cells)
         
         for a, x in zip(arrs, pass_arrays):
-            c2.point_arrays[x] = a
+            c2.point_data[x] = a
 
     proj = vmtkscripts.vmtkSurfaceCenterlineProjection()
     proj.Surface = surf
@@ -487,12 +487,12 @@ def surface_centerline_projection_VOR(surf, centerlines, arrays=['GroupIds'], sm
     # Assign values to surf and smooth array based on median filtering
     neighbour_pt_ids = None
 
-    mask = np.invert(centerlines.point_arrays['Blanking'].astype(bool))
-    valid_ids = np.unique(centerlines.point_arrays['GroupIds'][mask])
+    mask = np.invert(centerlines.point_data['Blanking'].astype(bool))
+    valid_ids = np.unique(centerlines.point_data['GroupIds'][mask])
 
     for arr in arrays:
-        group_ids = test_object.point_arrays[arr][ii]
-        surf.point_arrays[arr] = group_ids
+        group_ids = test_object.point_data[arr][ii]
+        surf.point_data[arr] = group_ids
 
         surf, neighbour_pt_ids = cc.smooth_mesh_data_local(
             surf, 
@@ -522,8 +522,8 @@ def surface_centerline_projection_MISR(surf, centerlines, arrays=['GroupIds'], s
     
     for cline, u_cline in zip(centerlines_pd, centerlines_list):
         u_cline = u_cline.ctp()
-        cline.point_arrays['GroupIds'] = u_cline.point_arrays['GroupIds']
-        cline.point_arrays['MaximumInscribedSphereRadius'] = u_cline.point_arrays['MaximumInscribedSphereRadius']
+        cline.point_data['GroupIds'] = u_cline.point_data['GroupIds']
+        cline.point_data['MaximumInscribedSphereRadius'] = u_cline.point_data['MaximumInscribedSphereRadius']
 
     centerlines_pd = np.sum(centerlines_pd)
 
@@ -545,8 +545,8 @@ def surface_centerline_projection_MISR(surf, centerlines, arrays=['GroupIds'], s
     surf = surf.clean()
     
     for arr in arrays:
-        group_ids = test_object.point_arrays[arr][ii]
-        surf.point_arrays[arr] = group_ids
+        group_ids = test_object.point_data[arr][ii]
+        surf.point_data[arr] = group_ids
 
         surf, neighbour_pt_ids = cc.smooth_mesh_data_local(
             surf, 
@@ -575,8 +575,8 @@ def mesh_centerline_projection_MISR(mesh, centerlines, arrays=['GroupIds'], sm_i
     
     for cline, u_cline in zip(centerlines_pd, centerlines_list):
         u_cline = u_cline.ctp()
-        cline.point_arrays['GroupIds'] = u_cline.point_arrays['GroupIds']
-        cline.point_arrays['MaximumInscribedSphereRadius'] = u_cline.point_arrays['MaximumInscribedSphereRadius']
+        cline.point_data['GroupIds'] = u_cline.point_data['GroupIds']
+        cline.point_data['MaximumInscribedSphereRadius'] = u_cline.point_data['MaximumInscribedSphereRadius']
 
     centerlines_pd = np.sum(centerlines_pd)
 
@@ -597,8 +597,8 @@ def mesh_centerline_projection_MISR(mesh, centerlines, arrays=['GroupIds'], sm_i
     # surf = surf.clean()
     
     for arr in arrays:
-        group_ids = test_object.point_arrays[arr][ii]
-        mesh.point_arrays[arr] = group_ids
+        group_ids = test_object.point_data[arr][ii]
+        mesh.point_data[arr] = group_ids
 
         # surf, neighbour_pt_ids = cc.smooth_mesh_data_local(
         #     surf, 
@@ -723,7 +723,7 @@ def branch_center_normal_rad_area(mesh):
         radius_robust = center_robust_.fun.mean()
 
 
-        normal = cap_pts.point_arrays['Normals'].mean(axis=0).reshape(1,-1)
+        normal = cap_pts.point_data['Normals'].mean(axis=0).reshape(1,-1)
         normal = normal / np.linalg.norm(normal)
         area = cap.cell_data['Area'].sum()
 
@@ -735,10 +735,10 @@ def branch_center_normal_rad_area(mesh):
         # print('rad_robust', radius_robust)
 
         c = pv.wrap(center)
-        c.point_arrays['Normal'] = normal
-        c.point_arrays['CellEntityIds'] = e
-        c.point_arrays['Area'] = area 
-        c.point_arrays['Radius'] = radius_robust
+        c.point_data['Normal'] = normal
+        c.point_data['CellEntityIds'] = e
+        c.point_data['Area'] = area 
+        c.point_data['Radius'] = radius_robust
 
         points[e] = c
         
@@ -754,10 +754,10 @@ def sac_mask_tool(surf, centerlines):
     """
     surf = surface_centerline_projection(surf, centerlines)
 
-    branch_ids = np.unique(surf.point_arrays['GroupIds'])
+    branch_ids = np.unique(surf.point_data['GroupIds'])
     sac_idx = branch_ids[-1]
-    mask = [0 if sac_idx != x else 1 for x in surf.point_arrays['GroupIds']]
-    surf.point_arrays['SacMask'] = mask
+    mask = [0 if sac_idx != x else 1 for x in surf.point_data['GroupIds']]
+    surf.point_data['SacMask'] = mask
     return surf, centerlines 
 
 def extract_group_adjacency(centerlines):
@@ -783,11 +783,11 @@ def extract_group_adjacency(centerlines):
     dd, ii = tree.query(q_points, k=1)
 
     # Project onto centerlines_og
-    centerlines_og.point_arrays['GroupIds'] = np.round(centerlines.point_arrays['GroupIds'][ii]).astype(int)
-    centerlines_og.point_arrays['Blanking'] = np.round(centerlines.point_arrays['Blanking'][ii]).astype(int)
+    centerlines_og.point_data['GroupIds'] = np.round(centerlines.point_data['GroupIds'][ii]).astype(int)
+    centerlines_og.point_data['Blanking'] = np.round(centerlines.point_data['Blanking'][ii]).astype(int)
 
-    mask = np.invert(centerlines_og.point_arrays['Blanking'].astype(bool))
-    valid_ids = np.unique(centerlines_og.point_arrays['GroupIds'][mask])
+    mask = np.invert(centerlines_og.point_data['Blanking'].astype(bool))
+    valid_ids = np.unique(centerlines_og.point_data['GroupIds'][mask])
     #print(valid_ids)
 
     # Split by endpoint
@@ -798,9 +798,9 @@ def extract_group_adjacency(centerlines):
     edges = []
     G = nx.DiGraph()
     for cline in centerlines_split:
-        # groups = np.unique([x for x in cline.point_arrays['GroupIds'] if x in valid_ids])
+        # groups = np.unique([x for x in cline.point_data['GroupIds'] if x in valid_ids])
         #return an array of group associations for the portion ot the centerline that are only valid groupids
-        a = np.array([x for x in cline.point_arrays['GroupIds'] if x in valid_ids])
+        a = np.array([x for x in cline.point_data['GroupIds'] if x in valid_ids])
         #returns the ids where the first instance of a unique value for valid groupids is found
         _, idx = np.unique(a, return_index=True)
 
@@ -951,7 +951,7 @@ def delaunay_voronoi(surf):
     surf_perturb = surf.copy()
     perturbed_vec = np.einsum(
         'ij,i->ij', 
-        surf_perturb.point_arrays['Normals'], 
+        surf_perturb.point_data['Normals'], 
         np.random.normal(0, 0.01, surf_perturb.n_points)
         )
     surf_perturb.points = surf_perturb.points + perturbed_vec

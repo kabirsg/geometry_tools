@@ -98,7 +98,7 @@ def volume_meshing(proj_dir, surf_type, multi_inlets):
 
         # Create submission file
         if surf_type == 'pt':
-            min_EL = 0.5*np.min(surf.point_arrays['Size'])
+            min_EL = 0.5*np.min(surf.point_data['Size'])
             tstep_per_cycle = int(951/min_EL) #assuming 2 mm/ms is the max velocity
         else:
             tstep_per_cycle=9600
